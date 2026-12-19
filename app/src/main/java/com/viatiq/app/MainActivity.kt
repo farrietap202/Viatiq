@@ -37,10 +37,12 @@ import com.viatiq.app.data.MediaStorage
 import com.viatiq.app.ui.AppScreen
 import com.viatiq.app.ui.ViatiqViewModel
 import com.viatiq.app.ui.components.FullScreenImageDialog
+import com.viatiq.app.ui.components.UpdateDialog
 import com.viatiq.app.ui.screens.ExcelPreviewScreen
 import com.viatiq.app.ui.screens.HomeScreen
 import com.viatiq.app.ui.screens.InvoiceEditorScreen
 import com.viatiq.app.ui.theme.ViatiqTheme
+import com.viatiq.app.update.AppUpdater
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -193,7 +195,8 @@ class MainActivity : ComponentActivity() {
                             onCycleTheme = { viewModel.cycleThemeQuick() },
                             onThemeModeChange = { viewModel.setThemeMode(it) },
                             onCurrencyChange = { viewModel.setCurrencySymbol(it) },
-                            onCommaDecimalChange = { viewModel.setUseCommaDecimal(it) }
+                            onCommaDecimalChange = { viewModel.setUseCommaDecimal(it) },
+                            onCheckUpdates = { viewModel.onUpdateButtonClicked() }
                         )
 
                         AppScreen.Editor -> InvoiceEditorScreen(
@@ -239,6 +242,18 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { viewModel.dismissImagePreview() }
                         )
                     }
+
+                    UpdateDialog(
+                        state = state.updateState,
+                        onDownloadAndInstall = { viewModel.downloadAndInstallUpdate() },
+                        onOpenInstallPermission = {
+                            AppUpdater.openInstallPermissionSettings(context)
+                        },
+                        onInstallNow = { viewModel.retryInstallUpdate() },
+                        onCancelDownload = { viewModel.cancelUpdateDownload() },
+                        onRetryCheck = { viewModel.checkForUpdates(silent = false) },
+                        onDismiss = { viewModel.dismissUpdateDialog() }
+                    )
                 }
             }
         }

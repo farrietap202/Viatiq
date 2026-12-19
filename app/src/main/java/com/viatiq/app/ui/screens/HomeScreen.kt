@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -93,7 +94,8 @@ fun HomeScreen(
     onCycleTheme: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onCurrencyChange: (String) -> Unit,
-    onCommaDecimalChange: (Boolean) -> Unit
+    onCommaDecimalChange: (Boolean) -> Unit,
+    onCheckUpdates: () -> Unit
 ) {
     var showSettings by remember { mutableStateOf(false) }
     val report = remember(state.invoices) { state.reportData }
@@ -131,6 +133,31 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                IconButton(onClick = onCheckUpdates) {
+                    if (state.availableUpdate != null) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = ViatiqTealBright,
+                                    modifier = Modifier.size(9.dp)
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Actualizar app",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = "Buscar actualizaciones",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 IconButton(onClick = onCycleTheme) {
@@ -381,6 +408,7 @@ fun HomeScreen(
             onThemeModeChange = onThemeModeChange,
             onCurrencyChange = onCurrencyChange,
             onCommaDecimalChange = onCommaDecimalChange,
+            onCheckUpdates = onCheckUpdates,
             onDismiss = { showSettings = false }
         )
     }

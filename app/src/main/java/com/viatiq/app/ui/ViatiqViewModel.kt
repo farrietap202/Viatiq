@@ -3,6 +3,7 @@ package com.viatiq.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.viatiq.app.BuildConfig
 import com.viatiq.app.ViatiqApp
 import com.viatiq.app.data.MediaStorage
 import com.viatiq.app.model.AccountMode
@@ -13,11 +14,16 @@ import com.viatiq.app.model.InvoiceRecord
 import com.viatiq.app.model.ThemeMode
 import com.viatiq.app.model.ViatiqConstants
 import com.viatiq.app.ocr.InvoiceOcrProcessor
+import com.viatiq.app.update.AppUpdater
+import com.viatiq.app.update.ReleaseInfo
+import com.viatiq.app.update.UpdateUiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 
 sealed interface AppScreen {
@@ -58,7 +64,9 @@ data class ViatiqUiState(
     val excelFileName: String = defaultExcelFileName(),
     val snackbarMessage: String? = null,
     val lastDeletedInvoice: InvoiceRecord? = null,
-    val previewImagePath: String? = null
+    val previewImagePath: String? = null,
+    val updateState: UpdateUiState = UpdateUiState.Hidden,
+    val availableUpdate: ReleaseInfo? = null
 ) {
     val filteredInvoices: List<InvoiceRecord>
         get() = if (selectedFilter == null) invoices else invoices.filter { it.category == selectedFilter }
@@ -87,9 +95,162 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
         )
     )
     val uiState: StateFlow<ViatiqUiState> = _uiState.asStateFlow()
+    private var updateDownloadJob: Job? = null
 
     init {
         refreshInvoices()
+        checkForUpdates(silent = true)
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (!silent) {
+            _uiState.update { it.copy(updateState = UpdateUiState.Checking) }
+        }
+        viewModelScope.launch {
+            val result = AppUpdater.checkLatestRelease()
+            result.onSuccess { release ->
+                if (release != null) {
+                    _uiState.update {
+                        it.copy(
+                            availableUpdate = release,
+                            updateState = if (silent) it.updateState else UpdateUiState.Available(
+                                release = release,
+                                currentVersion = BuildConfig.VERSION_NAME
+                            )
+                        )
+                    }
+                    if (silent) {
+                        showMessage("Nueva versión disponible: v${release.versionName}")
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            availableUpdate = null,
+                            updateState = if (silent) it.updateState else UpdateUiState.UpToDate(
+                                currentVersion = BuildConfig.VERSION_NAME
+                            )
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                if (!silent) {
+                    _uiState.update {
+                        it.copy(
+                            updateState = UpdateUiState.Error(
+                                err.message ?: "Verifica tu conexión a internet e intenta de nuevo."
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onUpdateButtonClicked() {
+        val pending = _uiState.value.availableUpdate
+        if (pending != null) {
+            _uiState.update {
+                it.copy(
+                    updateState = UpdateUiState.Available(
+                        release = pending,
+                        currentVersion = BuildConfig.VERSION_NAME
+                    )
+                )
+            }
+        } else {
+            checkForUpdates(silent = false)
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val current = _uiState.value.updateState
+        val release = when (current) {
+            is UpdateUiState.Available -> current.release
+            else -> _uiState.value.availableUpdate ?: return
+        }
+
+        updateDownloadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                updateState = UpdateUiState.Downloading(
+                    release = release,
+                    downloadedBytes = 0L,
+                    totalBytes = release.apkSizeBytes,
+                    progressFraction = 0f
+                )
+            )
+        }
+
+        updateDownloadJob = viewModelScope.launch {
+            val result = AppUpdater.downloadApk(app, release) { downloaded, total, fraction ->
+                _uiState.update {
+                    if (it.updateState is UpdateUiState.Downloading) {
+                        it.copy(
+                            updateState = UpdateUiState.Downloading(
+                                release = release,
+                                downloadedBytes = downloaded,
+                                totalBytes = total,
+                                progressFraction = fraction
+                            )
+                        )
+                    } else it
+                }
+            }
+
+            result.onSuccess { apkFile ->
+                proceedToInstallApk(release, apkFile)
+            }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) return@onFailure
+                _uiState.update {
+                    it.copy(
+                        updateState = UpdateUiState.Error(
+                            err.message ?: "Error al descargar la actualización."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun proceedToInstallApk(release: ReleaseInfo, apkFile: File) {
+        if (!AppUpdater.canInstallPackages(app)) {
+            _uiState.update {
+                it.copy(updateState = UpdateUiState.NeedsInstallPermission(release, apkFile))
+            }
+            return
+        }
+        val launchRes = AppUpdater.launchApkInstaller(app, apkFile)
+        launchRes.onSuccess {
+            _uiState.update {
+                it.copy(updateState = UpdateUiState.ReadyToInstall(release, apkFile))
+            }
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    updateState = UpdateUiState.Error(
+                        "No se pudo abrir el instalador: ${err.message ?: "error desconocido"}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun retryInstallUpdate() {
+        when (val st = _uiState.value.updateState) {
+            is UpdateUiState.NeedsInstallPermission -> proceedToInstallApk(st.release, st.apkFile)
+            is UpdateUiState.ReadyToInstall -> proceedToInstallApk(st.release, st.apkFile)
+            else -> Unit
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _uiState.update { it.copy(updateState = UpdateUiState.Hidden) }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(updateState = UpdateUiState.Hidden) }
     }
 
     fun refreshInvoices() {

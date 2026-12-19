@@ -8,12 +8,17 @@ android {
     namespace = "com.viatiq.app"
     compileSdk = 35
 
+    val ciVersionCode = (project.findProperty("viatiqVersionCode") as? String)?.toIntOrNull() ?: 1
+    val ciVersionName = (project.findProperty("viatiqVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+
     defaultConfig {
         applicationId = "com.viatiq.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
+
+        buildConfigField("String", "GITHUB_REPO", "\"farrietap202/Viatiq\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

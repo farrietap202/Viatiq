@@ -21,19 +21,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DinnerDining
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FreeBreakfast
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.viatiq.app.BuildConfig
+import com.viatiq.app.update.AppUpdater
+import com.viatiq.app.update.UpdateUiState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -219,6 +229,7 @@ fun SettingsDialog(
     onThemeModeChange: (ThemeMode) -> Unit,
     onCurrencyChange: (String) -> Unit,
     onCommaDecimalChange: (Boolean) -> Unit,
+    onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val currencies = listOf("" to "Sin símbolo", "₡" to "₡ CRC", "$" to "$ USD", "€" to "€ EUR")
@@ -298,9 +309,22 @@ fun SettingsDialog(
                     Switch(checked = useCommaDecimal, onCheckedChange = onCommaDecimalChange)
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onCheckUpdates()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Buscar actualizaciones")
+                }
+
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Viátiq v1.0.0 • OCR offline con ML Kit • Excel (.xlsx) nativo con fórmulas.",
+                    "Viátiq v${BuildConfig.VERSION_NAME} • OCR offline con ML Kit • Excel (.xlsx) nativo con fórmulas.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -312,4 +336,189 @@ fun SettingsDialog(
             }
         }
     )
+}
+
+@Composable
+fun UpdateDialog(
+    state: UpdateUiState,
+    onDownloadAndInstall: () -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onInstallNow: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRetryCheck: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    when (state) {
+        UpdateUiState.Hidden -> Unit
+
+        UpdateUiState.Checking -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Buscando actualización...", fontWeight = FontWeight.Bold) },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                        Text("Consultando la última versión de Viátiq en GitHub...")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = onDismiss) { Text("Cerrar") }
+                }
+            )
+        }
+
+        is UpdateUiState.UpToDate -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Ya tienes la última versión", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text("Viátiq v${state.currentVersion} está actualizado al día.")
+                },
+                confirmButton = {
+                    TextButton(onClick = onDismiss) { Text("Perfecto") }
+                }
+            )
+        }
+
+        is UpdateUiState.Available -> {
+            val sizeText = AppUpdater.formatBytesMb(state.release.apkSizeBytes)
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Nueva versión disponible", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "v${state.currentVersion} → v${state.release.versionName}" +
+                                if (sizeText.isNotBlank()) "  ($sizeText)" else "",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (state.release.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = state.release.releaseNotes.take(420),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Text(
+                                text = "Toca \"Actualizar ahora\" para descargar e instalar directamente desde la app.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onDownloadAndInstall,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0D9488),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Actualizar ahora")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismiss) { Text("Más tarde") }
+                }
+            )
+        }
+
+        is UpdateUiState.Downloading -> {
+            val percent = (state.progressFraction * 100).toInt()
+            val downloadedMb = AppUpdater.formatBytesMb(state.downloadedBytes)
+            val totalMb = AppUpdater.formatBytesMb(state.totalBytes)
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Descargando v${state.release.versionName}...", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (state.totalBytes > 0) {
+                            LinearProgressIndicator(
+                                progress = { state.progressFraction },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "$percent%  ($downloadedMb / $totalMb)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = "Descargando $downloadedMb...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = onCancelDownload) { Text("Cancelar") }
+                }
+            )
+        }
+
+        is UpdateUiState.NeedsInstallPermission -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Permitir instalación", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text("Para instalar actualizaciones directamente desde Viátiq, activa \"Permitir desde esta fuente\" en Ajustes y luego vuelve a tocar Instalar.")
+                },
+                confirmButton = {
+                    Button(onClick = onOpenInstallPermission) {
+                        Text("Abrir Ajustes")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onInstallNow) { Text("Ya lo activé") }
+                }
+            )
+        }
+
+        is UpdateUiState.ReadyToInstall -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("Actualización lista", fontWeight = FontWeight.Bold) },
+                text = {
+                    Text("Viátiq v${state.release.versionName} ya se descargó. Toca Instalar para actualizar sin perder tus facturas guardadas.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onInstallNow,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF0D9488),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Instalar")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismiss) { Text("Después") }
+                }
+            )
+        }
+
+        is UpdateUiState.Error -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("No se pudo actualizar", fontWeight = FontWeight.Bold) },
+                text = { Text(state.message) },
+                confirmButton = {
+                    TextButton(onClick = onRetryCheck) { Text("Reintentar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismiss) { Text("Cerrar") }
+                }
+            )
+        }
+    }
 }

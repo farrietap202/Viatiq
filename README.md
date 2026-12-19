@@ -20,6 +20,7 @@
   - **Hoja 1 — `Reporte Viáticos`:** Agrupa automáticamente las facturas del mismo día/cuenta/request en una sola fila con columnas `Cuenta | Request | fecha | Desayuno | Almuerzo | Cena | Parqueo | Estadía`, fila `Totales` con fórmulas `=SUM(...)` reales y fila `Total a pagar` resaltada.
   - **Hoja 2 — `Detalle Facturas`:** Registro individual de auditoría con cada factura capturada.
 - **Vista previa + Descargar + Compartir + Abrir:** Visualiza la tabla Excel antes de exportar, edita el nombre del archivo, descárgalo en `Descargas/Viatiq/`, compártelo por WhatsApp/Correo/Drive o ábrelo directo en Excel/Google Sheets.
+- **Actualizaciones integradas desde la app:** Botón de actualización en la barra superior (y en Ajustes) que consulta automáticamente GitHub Releases, muestra novedades y tamaño, descarga el APK con barra de progreso y abre el instalador nativo sin tener que entrar al navegador.
 - **Diseño adaptable + Modo Oscuro y Claro:** Material 3 responsivo para cualquier tamaño de celular o tablet, con selector de tema **Sistema / Claro / Oscuro**.
 
 ---

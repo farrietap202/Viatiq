@@ -112,8 +112,8 @@ jobs:
             - Detección automática OCR de fecha y monto (soporta `.` y `,` y tickets térmicos)
             - Categorías: Desayuno, Almuerzo, Cena, Parqueo y Estadía
             - Cuenta `ABBOTT` por defecto + Request automático `CR-DDMMMYY-ABBOTT-BF` (y modo Manual)
-            - Exportación a **Excel (.xlsx)** + **PDF con todas las fotografías** de las facturas
-            - Historial **Creados** que vincula cada Excel con su PDF y limpia el inicio automáticamente
+            - Exportación a **Excel (.xlsx) de 3 hojas**: `Reporte Viáticos`, `Detalle Facturas` y **`Fotos facturas`** con las imágenes reales incrustadas
+            - Historial **Creados** (guarda automáticamente al descargar el Excel) con opción para **agregar, editar o eliminar facturas** dentro de cada reporte
             - Confirmación **Salir / Cancelar** al presionar atrás en el inicio (cierre completo, 0 batería)
             - Actualizador integrado desde GitHub Releases y modo Oscuro/Claro
           files: dist/${{ steps.version.outputs.apk_name }}

@@ -25,7 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -89,7 +89,7 @@ fun HistoryScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Cada Excel está vinculado a su propio PDF de facturas",
+                    text = "Cada Excel incluye sus facturas y fotos en 3 hojas",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -131,7 +131,7 @@ fun HistoryScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Cuando descargues el Excel y el PDF de un proceso, Viátiq los guardará vinculados aquí automáticamente y limpiará el inicio para empezar uno nuevo.",
+                        text = "Cuando descargues el Excel de un proceso, Viátiq lo guardará aquí automáticamente con sus fotos integradas y limpiará el inicio para empezar uno nuevo.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -250,13 +250,13 @@ private fun BatchHistoryCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FileBadge(
                         icon = Icons.Rounded.TableChart,
-                        label = "Excel",
+                        label = "Excel (3 hojas)",
                         tint = ViatiqTeal
                     )
                     FileBadge(
-                        icon = Icons.Rounded.PictureAsPdf,
-                        label = "PDF",
-                        tint = Color(0xFFDC2626)
+                        icon = Icons.Rounded.PhotoLibrary,
+                        label = "Fotos incluidas",
+                        tint = Color(0xFF2563EB)
                     )
                 }
 
@@ -270,7 +270,7 @@ private fun BatchHistoryCard(
 
             Spacer(Modifier.height(1.dp))
             Text(
-                text = "Toca para ver la tabla, fotos y volver a descargar o compartir →",
+                text = "Toca para ver, agregar o eliminar facturas y re-descargar el Excel →",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

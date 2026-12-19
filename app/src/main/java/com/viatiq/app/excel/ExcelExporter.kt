@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -13,6 +14,7 @@ import com.viatiq.app.data.MediaStorage
 import com.viatiq.app.model.ExcelReportData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -29,6 +31,31 @@ object ExcelExporter {
         return "$trimmed.xlsx"
     }
 
+    /**
+     * Loads EXIF-corrected, sharply compressed JPEG copies of every invoice receipt
+     * so they embed crisply inside Excel sheet 3 ("Fotos facturas") without OOM crashes.
+     */
+    private suspend fun prepareEmbeddedImages(report: ExcelReportData): Map<Long, EmbeddedExcelImage> =
+        withContext(Dispatchers.IO) {
+            val map = mutableMapOf<Long, EmbeddedExcelImage>()
+            for (rec in report.detailRecords) {
+                if (rec.imagePath.isBlank()) continue
+                val bmp = MediaStorage.loadDisplayBitmap(rec.imagePath, maxDimensionPx = 1280) ?: continue
+                try {
+                    val out = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    map[rec.id] = EmbeddedExcelImage(
+                        jpegBytes = out.toByteArray(),
+                        widthPx = bmp.width,
+                        heightPx = bmp.height
+                    )
+                } finally {
+                    bmp.recycle()
+                }
+            }
+            map
+        }
+
     suspend fun createTempXlsx(
         context: Context,
         report: ExcelReportData,
@@ -36,12 +63,13 @@ object ExcelExporter {
     ): File = withContext(Dispatchers.IO) {
         val fileName = sanitizeFileName(rawFileName)
         val outFile = File(MediaStorage.getExportsDir(context), fileName)
-        XlsxGenerator.generateToFile(report, outFile)
+        val images = prepareEmbeddedImages(report)
+        XlsxGenerator.generateToFile(report, outFile, images)
     }
 
     /**
-     * Saves the generated .xlsx directly into the user's public Downloads/Viatiq folder
-     * using Scoped Storage MediaStore on Android 10+ (no permission popup needed!).
+     * Saves the generated 3-sheet .xlsx (including embedded photos!) directly into
+     * the user's public Downloads/Viatiq folder via Scoped Storage MediaStore.
      */
     suspend fun saveToDownloads(
         context: Context,
@@ -103,7 +131,7 @@ object ExcelExporter {
             type = XLSX_MIME
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, file.nameWithoutExtension)
-            putExtra(Intent.EXTRA_TEXT, "Reporte de viáticos generado con Viátiq: ${file.name}")
+            putExtra(Intent.EXTRA_TEXT, "Reporte de viáticos con fotos adjuntas generado con Viátiq: ${file.name}")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(shareIntent, "Compartir reporte Excel").apply {

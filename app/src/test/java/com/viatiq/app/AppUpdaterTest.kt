@@ -1,20 +1,11 @@
 package com.viatiq.app
 
-import com.viatiq.app.pdf.PdfExporter
 import com.viatiq.app.update.AppUpdater
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdaterTest {
-
-    @Test
-    fun sanitizesPdfFileNameProperly() {
-        assertEquals("Viatiq_ABBOTT_2026-12-18.pdf", PdfExporter.sanitizeFileName("Viatiq_ABBOTT_2026-12-18.xlsx"))
-        assertEquals("Reporte_Dic.pdf", PdfExporter.sanitizeFileName("Reporte:Dic.pdf"))
-        assertEquals("Viatiq_Facturas.pdf", PdfExporter.sanitizeFileName("   "))
-    }
 
     @Test
     fun detectsNewerSemanticVersions() {

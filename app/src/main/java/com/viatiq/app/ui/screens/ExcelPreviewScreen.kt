@@ -24,14 +24,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +69,9 @@ import androidx.compose.ui.unit.dp
 import com.viatiq.app.excel.ExcelExporter
 import com.viatiq.app.model.DateFormats
 import com.viatiq.app.model.ExcelReportData
-import com.viatiq.app.pdf.PdfExporter
+import com.viatiq.app.model.InvoiceRecord
+import com.viatiq.app.ui.components.InvoiceThumbnail
+import com.viatiq.app.ui.components.accentColor
 import com.viatiq.app.ui.theme.ViatiqNavy
 import com.viatiq.app.ui.theme.ViatiqTeal
 import kotlinx.coroutines.launch
@@ -76,13 +80,16 @@ import kotlinx.coroutines.launch
 fun ExcelPreviewScreen(
     report: ExcelReportData,
     fileName: String,
+    currencySymbol: String,
     useCommaDecimal: Boolean,
     isArchivedView: Boolean,
-    excelDownloaded: Boolean,
-    pdfDownloaded: Boolean,
     onFileNameChange: (String) -> Unit,
     onExcelDownloaded: (displayPath: String, fileName: String) -> Unit,
-    onPdfDownloaded: (displayPath: String, fileName: String) -> Unit,
+    onAddCameraToBatch: () -> Unit,
+    onAddGalleryToBatch: () -> Unit,
+    onAddManualToBatch: () -> Unit,
+    onEditInvoice: (InvoiceRecord) -> Unit,
+    onDeleteInvoice: (InvoiceRecord) -> Unit,
     onPreviewImage: (String) -> Unit,
     onBack: () -> Unit,
     onClearAll: () -> Unit,
@@ -90,17 +97,14 @@ fun ExcelPreviewScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showSummary by remember { mutableStateOf(true) }
-    var isExportingExcel by remember { mutableStateOf(false) }
-    var isExportingPdf by remember { mutableStateOf(false) }
+    // 0 = Reporte Viáticos, 1 = Detalle Facturas, 2 = Fotos facturas
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var isExporting by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
-    var showShareMenu by remember { mutableStateOf(false) }
-    var showOpenMenu by remember { mutableStateOf(false) }
+    var pendingDeleteInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
 
     val gridLineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
     val zebraBg = MaterialTheme.colorScheme.surfaceContainerLow
-
-    val isBusy = isExportingExcel || isExportingPdf
 
     Column(
         modifier = Modifier
@@ -120,12 +124,12 @@ fun ExcelPreviewScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isArchivedView) "Reporte guardado" else "Vista previa y exportación",
+                    text = if (isArchivedView) "Reporte en Creados" else "Vista previa Excel",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${report.summaryRows.size} fila${if (report.summaryRows.size == 1) "" else "s"} • ${report.detailRecords.size} factura${if (report.detailRecords.size == 1) "" else "s"} • Excel + PDF",
+                    text = "${report.summaryRows.size} fila${if (report.summaryRows.size == 1) "" else "s"} • ${report.detailRecords.size} factura${if (report.detailRecords.size == 1) "" else "s"} • 3 hojas con fotos",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -150,104 +154,188 @@ fun ExcelPreviewScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Archived banner or Download Checklist banner
+            // Archived report edit controls (add MORE invoices right into this Excel!)
             if (isArchivedView) {
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.FolderCopy,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Text(
-                            text = "Este Excel y su PDF de fotos están vinculados en Creados. Puedes verlos, volver a descargarlos o compartirlos cuando quieras.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.FolderCopy,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Puedes agregar, editar o eliminar facturas de este Excel y volver a descargarlo actualizado.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = onAddCameraToBatch,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Cámara", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = onAddGalleryToBatch,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Galería", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = onAddManualToBatch,
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Manual", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                        }
                     }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ProgressStatusPill(
-                        label = if (excelDownloaded) "Excel listo" else "Excel pendiente",
-                        done = excelDownloaded,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ProgressStatusPill(
-                        label = if (pdfDownloaded) "PDF listo" else "PDF pendiente",
-                        done = pdfDownloaded,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
 
-            // File name input (same base name links Excel + PDF unmistakably!)
+            // File name input
             OutlinedTextField(
                 value = fileName,
                 onValueChange = onFileNameChange,
                 enabled = !isArchivedView,
-                label = { Text("Nombre base (Excel + PDF vinculados)") },
-                suffix = { Text(".xlsx / .pdf", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
+                label = { Text("Nombre del archivo Excel") },
+                suffix = { Text(".xlsx", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
             )
 
-            // View Toggle: Resumen vs Detalle
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 3-Sheet Preview Selector
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FilterChip(
-                    selected = showSummary,
-                    onClick = { showSummary = true },
-                    label = { Text("Hoja 1: Reporte Viáticos") }
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    label = { Text("1. Reporte Viáticos") }
                 )
                 FilterChip(
-                    selected = !showSummary,
-                    onClick = { showSummary = false },
-                    label = { Text("Hoja 2: Detalle (${report.detailRecords.size})") }
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    label = { Text("2. Detalle (${report.detailRecords.size})") }
+                )
+                FilterChip(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    label = { Text("3. Fotos facturas (${report.detailRecords.count { it.imagePath.isNotBlank() }})") }
                 )
             }
 
-            // Spreadsheet Preview
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(12.dp)
-                ) {
-                    if (showSummary) {
-                        SummaryExcelTable(
-                            report = report,
-                            useCommaDecimal = useCommaDecimal,
-                            gridLineColor = gridLineColor,
-                            zebraBg = zebraBg
-                        )
+            when (selectedTab) {
+                0 -> {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        ) {
+                            SummaryExcelTable(
+                                report = report,
+                                useCommaDecimal = useCommaDecimal,
+                                gridLineColor = gridLineColor,
+                                zebraBg = zebraBg
+                            )
+                        }
+                    }
+                }
+
+                1 -> {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        ) {
+                            DetailExcelTable(
+                                report = report,
+                                useCommaDecimal = useCommaDecimal,
+                                gridLineColor = gridLineColor,
+                                zebraBg = zebraBg,
+                                onPreviewImage = onPreviewImage
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    // Sheet 3 Preview: Fotos facturas (tap to zoom, edit, or delete!)
+                    if (report.detailRecords.isEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Este reporte no tiene facturas aún. Usa Cámara, Galería o Manual para agregar.",
+                                modifier = Modifier.padding(24.dp),
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     } else {
-                        DetailExcelTable(
-                            report = report,
-                            useCommaDecimal = useCommaDecimal,
-                            gridLineColor = gridLineColor,
-                            zebraBg = zebraBg,
-                            onPreviewImage = onPreviewImage
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            report.detailRecords.forEachIndexed { idx, rec ->
+                                PhotoSheetPreviewCard(
+                                    index = idx + 1,
+                                    record = rec,
+                                    currencySymbol = currencySymbol,
+                                    useCommaDecimal = useCommaDecimal,
+                                    onPhotoClick = {
+                                        if (rec.imagePath.isNotBlank()) onPreviewImage(rec.imagePath)
+                                        else onEditInvoice(rec)
+                                    },
+                                    onEditClick = { onEditInvoice(rec) },
+                                    onDeleteClick = { pendingDeleteInvoice = rec }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -273,9 +361,9 @@ fun ExcelPreviewScreen(
                     )
                     Text(
                         text = if (isArchivedView) {
-                            "El PDF incluye una portada con el resumen y todas las fotografías nítidas de este reporte (1 por página)."
+                            "El Excel (.xlsx) incluye las 3 hojas: Reporte Viáticos, Detalle Facturas y Fotos facturas con todas las imágenes reales incrustadas."
                         } else {
-                            "Al descargar tanto el Excel como el PDF, Viátiq guardará este reporte vinculado en \"Creados\" y limpiará el inicio automáticamente para un nuevo proceso."
+                            "El Excel (.xlsx) incluye 3 hojas: Reporte Viáticos, Detalle Facturas y Fotos facturas con las imágenes reales. Al descargarlo, se guarda automáticamente en \"Creados\" y el inicio queda listo para un nuevo proceso."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
@@ -286,7 +374,7 @@ fun ExcelPreviewScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        // Bottom Export Action Bar (Descargar Excel / Descargar PDF / Compartir / Abrir)
+        // Bottom Export Action Bar (Descargar / Compartir / Abrir Excel)
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
@@ -303,15 +391,14 @@ fun ExcelPreviewScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Download Excel
                     Button(
                         onClick = {
-                            if (isBusy) return@Button
-                            isExportingExcel = true
+                            if (isExporting || report.detailRecords.isEmpty()) return@Button
+                            isExporting = true
                             scope.launch {
                                 val sanitized = ExcelExporter.sanitizeFileName(fileName)
                                 val res = ExcelExporter.saveToDownloads(context, report, fileName)
-                                isExportingExcel = false
+                                isExporting = false
                                 res.onSuccess { (displayPath, _) ->
                                     onExcelDownloaded(displayPath, sanitized)
                                 }.onFailure { err ->
@@ -319,6 +406,7 @@ fun ExcelPreviewScreen(
                                 }
                             }
                         },
+                        enabled = report.detailRecords.isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp),
@@ -328,178 +416,89 @@ fun ExcelPreviewScreen(
                             contentColor = Color.White
                         )
                     ) {
-                        if (isExportingExcel) {
+                        if (isExporting) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
                         } else {
-                            Icon(
-                                imageVector = if (excelDownloaded && !isArchivedView) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(19.dp))
                         }
-                        Spacer(Modifier.width(5.dp))
-                        Text("Excel", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isArchivedView) "Descargar" else "Descargar Excel",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
 
-                    // Download PDF with all photos
-                    Button(
+                    FilledTonalButton(
                         onClick = {
-                            if (isBusy) return@Button
-                            isExportingPdf = true
+                            if (isExporting || report.detailRecords.isEmpty()) return@FilledTonalButton
+                            isExporting = true
                             scope.launch {
-                                val sanitized = PdfExporter.sanitizeFileName(fileName)
-                                val res = PdfExporter.saveToDownloads(context, report, fileName, useCommaDecimal)
-                                isExportingPdf = false
-                                res.onSuccess { (displayPath, _) ->
-                                    onPdfDownloaded(displayPath, sanitized)
-                                }.onFailure { err ->
-                                    onShowMessage("Error al generar PDF: ${err.message ?: "intenta de nuevo"}")
+                                val res = ExcelExporter.shareXlsx(context, report, fileName)
+                                isExporting = false
+                                res.onFailure { err ->
+                                    onShowMessage("No se pudo compartir: ${err.message}")
                                 }
                             }
                         },
+                        enabled = report.detailRecords.isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFB91C1C),
-                            contentColor = Color.White
-                        )
+                        shape = RoundedCornerShape(14.dp)
                     ) {
-                        if (isExportingPdf) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                        } else {
-                            Icon(
-                                imageVector = if (pdfDownloaded && !isArchivedView) Icons.Rounded.CheckCircle else Icons.Rounded.PictureAsPdf,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(5.dp))
-                        Text("PDF", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Compartir", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                OutlinedButton(
+                    onClick = {
+                        if (isExporting || report.detailRecords.isEmpty()) return@OutlinedButton
+                        isExporting = true
+                        scope.launch {
+                            val res = ExcelExporter.openInExternalApp(context, report, fileName)
+                            isExporting = false
+                            res.onFailure { err ->
+                                onShowMessage(err.message ?: "No hay visor de Excel instalado")
+                            }
+                        }
+                    },
+                    enabled = report.detailRecords.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = { showShareMenu = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Compartir", fontWeight = FontWeight.SemiBold)
-                    }
-
-                    OutlinedButton(
-                        onClick = { showOpenMenu = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Abrir", fontWeight = FontWeight.SemiBold)
-                    }
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Abrir en Excel / Sheets", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
     }
 
-    // Share choice dialog (Excel or PDF)
-    if (showShareMenu) {
+    pendingDeleteInvoice?.let { rec ->
         AlertDialog(
-            onDismissRequest = { showShareMenu = false },
-            title = { Text("Compartir archivo", fontWeight = FontWeight.Bold) },
+            onDismissRequest = { pendingDeleteInvoice = null },
+            title = { Text("¿Eliminar esta factura?", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            showShareMenu = false
-                            scope.launch {
-                                ExcelExporter.shareXlsx(context, report, fileName)
-                                    .onFailure { onShowMessage("No se pudo compartir Excel: ${it.message}") }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = ViatiqTeal, contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Compartir Excel (.xlsx)")
-                    }
-                    Button(
-                        onClick = {
-                            showShareMenu = false
-                            scope.launch {
-                                PdfExporter.sharePdf(context, report, fileName, useCommaDecimal)
-                                    .onFailure { onShowMessage("No se pudo compartir PDF: ${it.message}") }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C), contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Compartir PDF de facturas")
-                    }
-                }
+                Text("Se eliminará ${rec.category.label} del ${DateFormats.toDisplayDate(rec.date)} (${DateFormats.formatAmountReadable(rec.amount, useCommaDecimal)}) de este reporte y se recalcularán los totales automáticamente.")
             },
             confirmButton = {
-                TextButton(onClick = { showShareMenu = false }) { Text("Cancelar") }
-            }
-        )
-    }
-
-    // Open choice dialog (Excel or PDF)
-    if (showOpenMenu) {
-        AlertDialog(
-            onDismissRequest = { showOpenMenu = false },
-            title = { Text("Abrir vista previa", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            showOpenMenu = false
-                            scope.launch {
-                                ExcelExporter.openInExternalApp(context, report, fileName)
-                                    .onFailure { onShowMessage(it.message ?: "No hay visor de Excel instalado") }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = ViatiqTeal, contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Abrir en Excel / Sheets")
+                TextButton(
+                    onClick = {
+                        pendingDeleteInvoice = null
+                        onDeleteInvoice(rec)
                     }
-                    Button(
-                        onClick = {
-                            showOpenMenu = false
-                            scope.launch {
-                                PdfExporter.openInExternalApp(context, report, fileName, useCommaDecimal)
-                                    .onFailure { onShowMessage(it.message ?: "No hay visor de PDF instalado") }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C), contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Abrir PDF de facturas")
-                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showOpenMenu = false }) { Text("Cancelar") }
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteInvoice = null }) { Text("Cancelar") }
             }
         )
     }
@@ -507,9 +506,9 @@ fun ExcelPreviewScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("¿Limpiar sin archivar?", fontWeight = FontWeight.Bold) },
+            title = { Text("¿Limpiar sin guardar?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("Esta acción borrará la lista actual sin guardarla en \"Creados\". Si quieres conservarla, mejor descarga Excel y PDF.")
+                Text("Esta acción borrará la lista actual sin guardarla en \"Creados\". Si quieres conservarla, mejor descarga el Excel.")
             },
             confirmButton = {
                 TextButton(
@@ -522,44 +521,101 @@ fun ExcelPreviewScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("Cancelar")
-                }
+                TextButton(onClick = { showClearConfirm = false }) { Text("Cancelar") }
             }
         )
     }
 }
 
 @Composable
-private fun ProgressStatusPill(
-    label: String,
-    done: Boolean,
-    modifier: Modifier = Modifier
+private fun PhotoSheetPreviewCard(
+    index: Int,
+    record: InvoiceRecord,
+    currencySymbol: String,
+    useCommaDecimal: Boolean,
+    onPhotoClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
-    val bg = if (done) ViatiqTeal.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (done) ViatiqTeal else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onEditClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Icon(
-            imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(15.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            color = fg,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InvoiceThumbnail(
+                imagePath = record.imagePath,
+                category = record.category,
+                modifier = Modifier.size(64.dp),
+                onClick = onPhotoClick
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "#$index",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(record.category.accentColor().copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = record.category.label,
+                            color = record.category.accentColor(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = DateFormats.toExcelShortDate(record.date),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = record.requestCode,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (record.imagePath.isNotBlank()) "Foto incluida en hoja 3 • Toca foto p/ zoom" else "Sin foto adjunta",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = DateFormats.formatAmountWithSymbol(record.amount, currencySymbol, useCommaDecimal),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDeleteClick, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Eliminar factura",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

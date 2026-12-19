@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
             // Survives activity recreation on memory-constrained phones while camera app is open!
             var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
             var replaceExistingPhoto by rememberSaveable { mutableStateOf(false) }
+            var pendingTargetBatchId by rememberSaveable { mutableStateOf<Long?>(null) }
             var showExitConfirm by remember { mutableStateOf(false) }
 
             val cameraLauncher = rememberLauncherForActivityResult(
@@ -86,7 +87,8 @@ class MainActivity : ComponentActivity() {
                             if (replaceExistingPhoto) {
                                 viewModel.replaceEditorImageAndRescan(persisted)
                             } else {
-                                viewModel.openNewInvoiceFromImage(persisted)
+                                viewModel.openNewInvoiceFromImage(persisted, targetBatchId = pendingTargetBatchId)
+                                pendingTargetBatchId = null
                             }
                         }
                     } else {
@@ -126,8 +128,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            fun requestCameraAndCapture(replaceCurrent: Boolean) {
+            fun requestCameraAndCapture(replaceCurrent: Boolean, targetBatchId: Long? = null) {
                 replaceExistingPhoto = replaceCurrent
+                pendingTargetBatchId = targetBatchId
                 val granted = ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.CAMERA
@@ -149,7 +152,8 @@ class MainActivity : ComponentActivity() {
                             if (replaceExistingPhoto && state.screen == AppScreen.Editor) {
                                 viewModel.replaceEditorImageAndRescan(persisted)
                             } else {
-                                viewModel.openNewInvoiceFromImage(persisted)
+                                viewModel.openNewInvoiceFromImage(persisted, targetBatchId = pendingTargetBatchId)
+                                pendingTargetBatchId = null
                             }
                         } else {
                             viewModel.showMessage("No se pudo cargar la imagen seleccionada.")
@@ -158,8 +162,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            fun pickFromGallery(replaceCurrent: Boolean) {
+            fun pickFromGallery(replaceCurrent: Boolean, targetBatchId: Long? = null) {
                 replaceExistingPhoto = replaceCurrent
+                pendingTargetBatchId = targetBatchId
                 galleryLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
@@ -233,13 +238,22 @@ class MainActivity : ComponentActivity() {
                         AppScreen.ExcelPreview -> ExcelPreviewScreen(
                             report = state.previewReportData,
                             fileName = state.excelFileName,
+                            currencySymbol = state.currencySymbol,
                             useCommaDecimal = state.useCommaDecimal,
                             isArchivedView = state.isViewingArchivedBatch,
-                            excelDownloaded = state.activeExcelDownloadedPath != null,
-                            pdfDownloaded = state.activePdfDownloadedPath != null,
                             onFileNameChange = { viewModel.updateExcelFileName(it) },
                             onExcelDownloaded = { path, name -> viewModel.onExcelDownloaded(path, name) },
-                            onPdfDownloaded = { path, name -> viewModel.onPdfDownloaded(path, name) },
+                            onAddCameraToBatch = {
+                                requestCameraAndCapture(replaceCurrent = false, targetBatchId = state.viewingBatch?.id)
+                            },
+                            onAddGalleryToBatch = {
+                                pickFromGallery(replaceCurrent = false, targetBatchId = state.viewingBatch?.id)
+                            },
+                            onAddManualToBatch = {
+                                viewModel.openManualInvoiceEditor(targetBatchId = state.viewingBatch?.id)
+                            },
+                            onEditInvoice = { viewModel.openEditInvoice(it) },
+                            onDeleteInvoice = { viewModel.deleteInvoice(it) },
                             onPreviewImage = { viewModel.showImagePreview(it) },
                             onBack = { viewModel.navigateBackFromPreview() },
                             onClearAll = { viewModel.clearAllInvoices() },
@@ -283,13 +297,13 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { viewModel.dismissUpdateDialog() }
                     )
 
-                    // Confirmation dialog after BOTH Excel + PDF are downloaded & archived
+                    // Confirmation dialog after Excel (with embedded photos!) is downloaded & archived
                     state.archivedNoticeTitle?.let { archivedTitle ->
                         AlertDialog(
                             onDismissRequest = { viewModel.dismissArchivedNotice() },
-                            title = { Text("¡Reporte guardado en Creados!", fontWeight = FontWeight.Bold) },
+                            title = { Text("¡Excel guardado en Creados!", fontWeight = FontWeight.Bold) },
                             text = {
-                                Text("Se descargaron el Excel y el PDF de \"$archivedTitle\". Ambos quedaron vinculados en Creados y tu inicio está limpio para un nuevo proceso.")
+                                Text("Se descargó \"$archivedTitle.xlsx\" con sus 3 hojas (incluyendo Fotos facturas). Quedó guardado en Creados donde puedes agregar o eliminar facturas cuando quieras, y el inicio está limpio para un nuevo proceso.")
                             },
                             confirmButton = {
                                 Button(

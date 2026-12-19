@@ -213,6 +213,22 @@ class InvoiceDatabase(context: Context) :
         writableDatabase.delete(TABLE_INVOICES, "$COL_BATCH_ID IS NULL", null)
     }
 
+    /**
+     * Recalculates and persists invoiceCount + grandTotal for a created batch
+     * whenever the user adds, edits, or deletes invoices inside "Creados".
+     */
+    suspend fun recalculateBatchTotals(batchId: Long): ReportBatch? = withContext(Dispatchers.IO) {
+        val records = getInvoicesForBatch(batchId)
+        val total = records.sumOf { it.amount }
+        val count = records.size
+        val values = ContentValues().apply {
+            put(COL_B_COUNT, count)
+            put(COL_B_TOTAL, kotlin.math.round(total * 100.0) / 100.0)
+        }
+        writableDatabase.update(TABLE_BATCHES, values, "$COL_B_ID = ?", arrayOf(batchId.toString()))
+        getAllBatches().firstOrNull { it.id == batchId }
+    }
+
     private fun queryInvoices(selection: String?, selectionArgs: Array<String>?): List<InvoiceRecord> {
         val list = mutableListOf<InvoiceRecord>()
         readableDatabase.query(

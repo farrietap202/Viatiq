@@ -1,0 +1,7 @@
+<resources>
+    <color name="viatiq_navy">#0B1F3A</color>
+    <color name="viatiq_teal_deep">#0E4F5C</color>
+    <color name="viatiq_teal">#14B8A6</color>
+    <color name="viatiq_surface_light">#F6F8FB</color>
+    <color name="viatiq_surface_dark">#08111F</color>
+</resources>

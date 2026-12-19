@@ -11,6 +11,7 @@ import com.viatiq.app.model.DateFormats
 import com.viatiq.app.model.ExcelReportData
 import com.viatiq.app.model.ExpenseCategory
 import com.viatiq.app.model.InvoiceRecord
+import com.viatiq.app.model.ReportBatch
 import com.viatiq.app.model.ThemeMode
 import com.viatiq.app.model.ViatiqConstants
 import com.viatiq.app.ocr.InvoiceOcrProcessor
@@ -30,6 +31,7 @@ sealed interface AppScreen {
     data object Home : AppScreen
     data object Editor : AppScreen
     data object ExcelPreview : AppScreen
+    data object History : AppScreen
 }
 
 data class EditorState(
@@ -57,12 +59,18 @@ data class EditorState(
 data class ViatiqUiState(
     val screen: AppScreen = AppScreen.Home,
     val invoices: List<InvoiceRecord> = emptyList(),
+    val batches: List<ReportBatch> = emptyList(),
+    val viewingBatch: ReportBatch? = null,
+    val viewingBatchInvoices: List<InvoiceRecord> = emptyList(),
     val selectedFilter: ExpenseCategory? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val currencySymbol: String = "",
-    val useCommaDecimal: Boolean = true,
+    val useCommaDecimal: Boolean = false,
     val editor: EditorState = EditorState(),
     val excelFileName: String = defaultExcelFileName(),
+    val activeExcelDownloadedPath: String? = null,
+    val activePdfDownloadedPath: String? = null,
+    val archivedNoticeTitle: String? = null,
     val snackbarMessage: String? = null,
     val lastDeletedInvoice: InvoiceRecord? = null,
     val previewImagePath: String? = null,
@@ -74,6 +82,19 @@ data class ViatiqUiState(
 
     val reportData: ExcelReportData
         get() = ExcelReportData.fromInvoices(invoices)
+
+    val previewReportData: ExcelReportData
+        get() = if (viewingBatch != null) {
+            ExcelReportData.fromInvoices(viewingBatchInvoices)
+        } else {
+            reportData
+        }
+
+    val isViewingArchivedBatch: Boolean
+        get() = viewingBatch != null
+
+    val bothDownloadsCompleted: Boolean
+        get() = activeExcelDownloadedPath != null && activePdfDownloadedPath != null
 
     companion object {
         fun defaultExcelFileName(): String {
@@ -256,8 +277,9 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshInvoices() {
         viewModelScope.launch {
-            val items = db.getAllInvoices()
-            _uiState.update { it.copy(invoices = items) }
+            val items = db.getActiveInvoices()
+            val batches = db.getAllBatches()
+            _uiState.update { it.copy(invoices = items, batches = batches) }
         }
     }
 
@@ -572,7 +594,7 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 db.updateInvoice(record)
             }
-            val updated = db.getAllInvoices()
+            val updated = db.getActiveInvoices()
             _uiState.update {
                 it.copy(
                     invoices = updated,
@@ -595,7 +617,7 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteInvoice(record: InvoiceRecord) {
         viewModelScope.launch {
             db.deleteInvoice(record.id)
-            val updated = db.getAllInvoices()
+            val updated = db.getActiveInvoices()
             _uiState.update {
                 it.copy(
                     invoices = updated,
@@ -609,8 +631,8 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
     fun undoLastDelete() {
         val deleted = _uiState.value.lastDeletedInvoice ?: return
         viewModelScope.launch {
-            db.insertInvoice(deleted.copy(id = 0L))
-            val updated = db.getAllInvoices()
+            db.insertInvoice(deleted.copy(id = 0L, batchId = null))
+            val updated = db.getActiveInvoices()
             _uiState.update {
                 it.copy(
                     invoices = updated,
@@ -624,11 +646,13 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
     fun clearAllInvoices() {
         viewModelScope.launch {
             val all = _uiState.value.invoices
-            db.deleteAll()
+            db.deleteActiveInvoices()
             all.forEach { MediaStorage.deleteImageIfExists(it.imagePath) }
             _uiState.update {
                 it.copy(
                     invoices = emptyList(),
+                    activeExcelDownloadedPath = null,
+                    activePdfDownloadedPath = null,
                     screen = AppScreen.Home,
                     snackbarMessage = "Lista limpia para un nuevo reporte"
                 )
@@ -638,7 +662,7 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openExcelPreview() {
         if (_uiState.value.invoices.isEmpty()) {
-            showMessage("Captura al menos una factura para generar el Excel")
+            showMessage("Captura al menos una factura para generar el reporte")
             return
         }
         val firstAccount = _uiState.value.invoices
@@ -647,8 +671,145 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
             .singleOrNull() ?: "MultiCuenta"
         val suggested = "Viatiq_${firstAccount}_${DateFormats.toIso(LocalDate.now())}"
         _uiState.update {
-            it.copy(screen = AppScreen.ExcelPreview, excelFileName = suggested)
+            it.copy(
+                viewingBatch = null,
+                viewingBatchInvoices = emptyList(),
+                screen = AppScreen.ExcelPreview,
+                excelFileName = suggested,
+                activeExcelDownloadedPath = null,
+                activePdfDownloadedPath = null
+            )
         }
+    }
+
+    fun openHistory() {
+        viewModelScope.launch {
+            val batches = db.getAllBatches()
+            _uiState.update {
+                it.copy(
+                    batches = batches,
+                    viewingBatch = null,
+                    viewingBatchInvoices = emptyList(),
+                    screen = AppScreen.History
+                )
+            }
+        }
+    }
+
+    fun openBatchPreview(batch: ReportBatch) {
+        viewModelScope.launch {
+            val batchInvoices = db.getInvoicesForBatch(batch.id)
+            _uiState.update {
+                it.copy(
+                    viewingBatch = batch,
+                    viewingBatchInvoices = batchInvoices,
+                    excelFileName = batch.title,
+                    screen = AppScreen.ExcelPreview
+                )
+            }
+        }
+    }
+
+    fun deleteBatch(batch: ReportBatch) {
+        viewModelScope.launch {
+            val paths = db.deleteBatchAndReturnImagePaths(batch.id)
+            paths.forEach { MediaStorage.deleteImageIfExists(it) }
+            val batches = db.getAllBatches()
+            _uiState.update {
+                it.copy(
+                    batches = batches,
+                    snackbarMessage = "Reporte eliminado de Creados"
+                )
+            }
+        }
+    }
+
+    fun onExcelDownloaded(displayPath: String, fileName: String) {
+        val state = _uiState.value
+        if (state.isViewingArchivedBatch) {
+            showMessage("Excel descargado: $displayPath")
+            return
+        }
+        val updatedPdfPath = state.activePdfDownloadedPath
+        _uiState.update { it.copy(activeExcelDownloadedPath = displayPath) }
+
+        if (updatedPdfPath != null) {
+            archiveCurrentBatchAndReset(
+                excelPath = displayPath,
+                excelName = fileName,
+                pdfPath = updatedPdfPath,
+                pdfName = fileName.removeSuffix(".xlsx") + ".pdf"
+            )
+        } else {
+            showMessage("Excel guardado. Ahora descarga el PDF para archivar en Creados.")
+        }
+    }
+
+    fun onPdfDownloaded(displayPath: String, fileName: String) {
+        val state = _uiState.value
+        if (state.isViewingArchivedBatch) {
+            showMessage("PDF descargado: $displayPath")
+            return
+        }
+        val updatedExcelPath = state.activeExcelDownloadedPath
+        _uiState.update { it.copy(activePdfDownloadedPath = displayPath) }
+
+        if (updatedExcelPath != null) {
+            archiveCurrentBatchAndReset(
+                excelPath = updatedExcelPath,
+                excelName = fileName.removeSuffix(".pdf") + ".xlsx",
+                pdfPath = displayPath,
+                pdfName = fileName
+            )
+        } else {
+            showMessage("PDF guardado. Ahora descarga el Excel para archivar en Creados.")
+        }
+    }
+
+    private fun archiveCurrentBatchAndReset(
+        excelPath: String,
+        excelName: String,
+        pdfPath: String,
+        pdfName: String
+    ) {
+        val state = _uiState.value
+        if (state.invoices.isEmpty()) return
+        val title = state.excelFileName
+            .trim()
+            .removeSuffix(".xlsx")
+            .removeSuffix(".pdf")
+            .ifBlank { ViatiqUiState.defaultExcelFileName() }
+        val report = state.reportData
+        val batch = ReportBatch(
+            title = title,
+            createdAtMillis = System.currentTimeMillis(),
+            invoiceCount = state.invoices.size,
+            grandTotal = report.grandTotal,
+            excelFileName = excelName,
+            pdfFileName = pdfName,
+            excelDisplayPath = excelPath,
+            pdfDisplayPath = pdfPath
+        )
+
+        viewModelScope.launch {
+            db.archiveActiveInvoicesAsBatch(batch)
+            val newBatches = db.getAllBatches()
+            _uiState.update {
+                it.copy(
+                    invoices = emptyList(),
+                    batches = newBatches,
+                    selectedFilter = null,
+                    activeExcelDownloadedPath = null,
+                    activePdfDownloadedPath = null,
+                    archivedNoticeTitle = title,
+                    screen = AppScreen.Home
+                )
+            }
+        }
+    }
+
+    fun dismissArchivedNotice() {
+        _uiState.update { it.copy(archivedNoticeTitle = null) }
     }
 
     fun updateExcelFileName(name: String) {
@@ -656,7 +817,22 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun navigateHome() {
-        _uiState.update { it.copy(screen = AppScreen.Home) }
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.Home,
+                viewingBatch = null,
+                viewingBatchInvoices = emptyList()
+            )
+        }
+    }
+
+    fun navigateBackFromPreview() {
+        val fromArchive = _uiState.value.isViewingArchivedBatch
+        if (fromArchive) {
+            openHistory()
+        } else {
+            navigateHome()
+        }
     }
 
     fun showImagePreview(path: String) {

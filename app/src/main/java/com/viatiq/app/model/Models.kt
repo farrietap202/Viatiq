@@ -120,7 +120,20 @@ data class InvoiceRecord(
     val imagePath: String = "",
     val dateAutoDetected: Boolean = false,
     val amountAutoDetected: Boolean = false,
+    val batchId: Long? = null, // null = active draft; >0 = archived in a created report
     val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class ReportBatch(
+    val id: Long = 0L,
+    val title: String,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val invoiceCount: Int,
+    val grandTotal: Double,
+    val excelFileName: String = "",
+    val pdfFileName: String = "",
+    val excelDisplayPath: String = "",
+    val pdfDisplayPath: String = ""
 )
 
 data class OcrResult(

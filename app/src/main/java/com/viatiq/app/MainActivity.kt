@@ -16,10 +16,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +46,10 @@ import com.viatiq.app.ui.ViatiqViewModel
 import com.viatiq.app.ui.components.FullScreenImageDialog
 import com.viatiq.app.ui.components.UpdateDialog
 import com.viatiq.app.ui.screens.ExcelPreviewScreen
+import com.viatiq.app.ui.screens.HistoryScreen
 import com.viatiq.app.ui.screens.HomeScreen
 import com.viatiq.app.ui.screens.InvoiceEditorScreen
+import com.viatiq.app.ui.theme.ViatiqTeal
 import com.viatiq.app.ui.theme.ViatiqTheme
 import com.viatiq.app.update.AppUpdater
 import kotlinx.coroutines.launch
@@ -62,6 +71,7 @@ class MainActivity : ComponentActivity() {
             // Survives activity recreation on memory-constrained phones while camera app is open!
             var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
             var replaceExistingPhoto by rememberSaveable { mutableStateOf(false) }
+            var showExitConfirm by remember { mutableStateOf(false) }
 
             val cameraLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.TakePicture()
@@ -155,12 +165,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // System back handling
-            BackHandler(enabled = state.screen != AppScreen.Home) {
+            // System back handling (asks Salir / Cancelar on Home so app closes cleanly!)
+            BackHandler(enabled = true) {
                 when (state.screen) {
                     AppScreen.Editor -> viewModel.cancelEditor()
-                    AppScreen.ExcelPreview -> viewModel.navigateHome()
-                    AppScreen.Home -> Unit
+                    AppScreen.ExcelPreview -> viewModel.navigateBackFromPreview()
+                    AppScreen.History -> viewModel.navigateHome()
+                    AppScreen.Home -> showExitConfirm = true
                 }
             }
 
@@ -188,6 +199,7 @@ class MainActivity : ComponentActivity() {
                             onPickGallery = { pickFromGallery(replaceCurrent = false) },
                             onAddManual = { viewModel.openManualInvoiceEditor() },
                             onOpenExcelPreview = { viewModel.openExcelPreview() },
+                            onOpenHistory = { viewModel.openHistory() },
                             onEditInvoice = { viewModel.openEditInvoice(it) },
                             onDeleteInvoice = { viewModel.deleteInvoice(it) },
                             onPreviewImage = { viewModel.showImagePreview(it) },
@@ -219,13 +231,28 @@ class MainActivity : ComponentActivity() {
                         )
 
                         AppScreen.ExcelPreview -> ExcelPreviewScreen(
-                            report = state.reportData,
+                            report = state.previewReportData,
                             fileName = state.excelFileName,
                             useCommaDecimal = state.useCommaDecimal,
+                            isArchivedView = state.isViewingArchivedBatch,
+                            excelDownloaded = state.activeExcelDownloadedPath != null,
+                            pdfDownloaded = state.activePdfDownloadedPath != null,
                             onFileNameChange = { viewModel.updateExcelFileName(it) },
-                            onBack = { viewModel.navigateHome() },
+                            onExcelDownloaded = { path, name -> viewModel.onExcelDownloaded(path, name) },
+                            onPdfDownloaded = { path, name -> viewModel.onPdfDownloaded(path, name) },
+                            onPreviewImage = { viewModel.showImagePreview(it) },
+                            onBack = { viewModel.navigateBackFromPreview() },
                             onClearAll = { viewModel.clearAllInvoices() },
                             onShowMessage = { viewModel.showMessage(it) }
+                        )
+
+                        AppScreen.History -> HistoryScreen(
+                            batches = state.batches,
+                            currencySymbol = state.currencySymbol,
+                            useCommaDecimal = state.useCommaDecimal,
+                            onBack = { viewModel.navigateHome() },
+                            onOpenBatch = { viewModel.openBatchPreview(it) },
+                            onDeleteBatch = { viewModel.deleteBatch(it) }
                         )
                     }
 
@@ -255,6 +282,66 @@ class MainActivity : ComponentActivity() {
                         onRetryCheck = { viewModel.checkForUpdates(silent = false) },
                         onDismiss = { viewModel.dismissUpdateDialog() }
                     )
+
+                    // Confirmation dialog after BOTH Excel + PDF are downloaded & archived
+                    state.archivedNoticeTitle?.let { archivedTitle ->
+                        AlertDialog(
+                            onDismissRequest = { viewModel.dismissArchivedNotice() },
+                            title = { Text("¡Reporte guardado en Creados!", fontWeight = FontWeight.Bold) },
+                            text = {
+                                Text("Se descargaron el Excel y el PDF de \"$archivedTitle\". Ambos quedaron vinculados en Creados y tu inicio está limpio para un nuevo proceso.")
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        viewModel.dismissArchivedNotice()
+                                        viewModel.openHistory()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ViatiqTeal,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text("Ver en Creados")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { viewModel.dismissArchivedNotice() }) {
+                                    Text("Nuevo proceso")
+                                }
+                            }
+                        )
+                    }
+
+                    // Exit confirmation dialog on Home back press (closes cleanly, 0 battery!)
+                    if (showExitConfirm) {
+                        AlertDialog(
+                            onDismissRequest = { showExitConfirm = false },
+                            title = { Text("¿Salir de Viátiq?", fontWeight = FontWeight.Bold) },
+                            text = {
+                                Text("La app se cerrará por completo para no consumir memoria ni batería en segundo plano.")
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showExitConfirm = false
+                                        this@MainActivity.finishAndRemoveTask()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFDC2626),
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text("Salir", fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showExitConfirm = false }) {
+                                    Text("Cancelar")
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

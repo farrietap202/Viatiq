@@ -109,12 +109,13 @@ jobs:
 
             ### Incluye:
             - Cámara nativa del celular sin pérdida de calidad ni desenfoque
-            - Detección automática OCR de fecha y monto (100% offline con ML Kit)
+            - Detección automática OCR de fecha y monto (soporta `.` y `,` y tickets térmicos)
             - Categorías: Desayuno, Almuerzo, Cena, Parqueo y Estadía
             - Cuenta `ABBOTT` por defecto + Request automático `CR-DDMMMYY-ABBOTT-BF` (y modo Manual)
-            - Vista previa fiel al Excel + Descargar, Compartir y Abrir en Excel
-            - Actualizador integrado desde GitHub Releases
-            - Modo Oscuro y Claro, adaptable a cualquier pantalla Android
+            - Exportación a **Excel (.xlsx)** + **PDF con todas las fotografías** de las facturas
+            - Historial **Creados** que vincula cada Excel con su PDF y limpia el inicio automáticamente
+            - Confirmación **Salir / Cancelar** al presionar atrás en el inicio (cierre completo, 0 batería)
+            - Actualizador integrado desde GitHub Releases y modo Oscuro/Claro
           files: dist/${{ steps.version.outputs.apk_name }}
           prerelease: false
           make_latest: true

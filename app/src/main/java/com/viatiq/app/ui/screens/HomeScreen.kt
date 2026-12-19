@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -87,6 +88,7 @@ fun HomeScreen(
     onPickGallery: () -> Unit,
     onAddManual: () -> Unit,
     onOpenExcelPreview: () -> Unit,
+    onOpenHistory: () -> Unit,
     onEditInvoice: (InvoiceRecord) -> Unit,
     onDeleteInvoice: (InvoiceRecord) -> Unit,
     onPreviewImage: (String) -> Unit,
@@ -133,6 +135,33 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                IconButton(onClick = onOpenHistory) {
+                    if (state.batches.isNotEmpty()) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = ViatiqTeal,
+                                    contentColor = Color.White
+                                ) {
+                                    Text(state.batches.size.toString())
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderCopy,
+                                contentDescription = "Reportes creados",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderCopy,
+                            contentDescription = "Reportes creados",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 IconButton(onClick = onCheckUpdates) {

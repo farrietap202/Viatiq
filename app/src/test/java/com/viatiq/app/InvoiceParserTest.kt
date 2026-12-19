@@ -58,10 +58,60 @@ class InvoiceParserTest {
 
     @Test
     fun parsesFlexibleAmountsInLatAmAndUsFormats() {
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1,869.76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1.869,76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1.869.76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1,869,76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("₡1,869.76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1869,76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1869.76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1 869.76")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1,869.760")!!, 0.001)
+        assertEquals(1869.76, InvoiceParser.parseFlexibleAmount("1.869,760")!!, 0.001)
+        assertEquals(1869.00, InvoiceParser.parseFlexibleAmount("1,869")!!, 0.001)
+        assertEquals(1869.00, InvoiceParser.parseFlexibleAmount("1.869")!!, 0.001)
+        assertEquals(18697.00, InvoiceParser.parseFlexibleAmount("18,697.00")!!, 0.001)
         assertEquals(1294.75, InvoiceParser.parseFlexibleAmount("1.294,75")!!, 0.001)
         assertEquals(1294.75, InvoiceParser.parseFlexibleAmount("1,294.75")!!, 0.001)
         assertEquals(2112.83, InvoiceParser.parseFlexibleAmount("2112,83")!!, 0.001)
         assertEquals(756.38, InvoiceParser.parseFlexibleAmount("₡756,38")!!, 0.001)
         assertEquals(1537.87, InvoiceParser.parseFlexibleAmount("$1,537.87")!!, 0.001)
+    }
+
+    @Test
+    fun extractsExactAmountFromNoisyThermalReceipts() {
+        val usReceipt = """
+            RESTAURANTE CENTRAL
+            Fecha: 18/12/2026
+            Subtotal       1,654.65
+            IVA 13%          215.11
+            TOTAL A PAGAR: ₡ 1,869.76
+        """.trimIndent()
+        val r1 = InvoiceParser.parse(usReceipt, today)
+        assertEquals(1869.76, r1.detectedAmount!!, 0.001)
+        assertEquals("1,869.76", r1.detectedAmountRaw)
+
+        val ocrSpacedReceipt = """
+            CAFETERIA
+            TOTAL:  1,869 . 76
+        """.trimIndent()
+        assertEquals(1869.76, InvoiceParser.parse(ocrSpacedReceipt, today).detectedAmount!!, 0.001)
+
+        val thermalDoubleDot = """
+            PARQUEO
+            TOTAL:  1.869.76
+        """.trimIndent()
+        assertEquals(1869.76, InvoiceParser.parse(thermalDoubleDot, today).detectedAmount!!, 0.001)
+
+        val thermalDoubleComma = """
+            HOTEL
+            TOTAL:  1,869,76
+        """.trimIndent()
+        assertEquals(1869.76, InvoiceParser.parse(thermalDoubleComma, today).detectedAmount!!, 0.001)
+
+        val readableUs = DateFormats.formatAmountReadable(1869.76, useCommaDecimal = false)
+        assertEquals("1,869.76", readableUs)
+        val readableEu = DateFormats.formatAmountReadable(1869.76, useCommaDecimal = true)
+        assertEquals("1.869,76", readableEu)
     }
 }

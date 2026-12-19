@@ -202,6 +202,7 @@ class MainActivity : ComponentActivity() {
                         AppScreen.Editor -> InvoiceEditorScreen(
                             editor = state.editor,
                             currencySymbol = state.currencySymbol,
+                            useCommaDecimal = state.useCommaDecimal,
                             onBack = { viewModel.cancelEditor() },
                             onRetakeCamera = { requestCameraAndCapture(replaceCurrent = true) },
                             onPickGallery = { pickFromGallery(replaceCurrent = true) },

@@ -300,7 +300,7 @@ fun SettingsDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Coma decimal en vista previa", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            if (useCommaDecimal) "Ejemplo: 2112,83" else "Ejemplo: 2112.83",
+                            if (useCommaDecimal) "Ejemplo: 1.869,76" else "Ejemplo: 1,869.76",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

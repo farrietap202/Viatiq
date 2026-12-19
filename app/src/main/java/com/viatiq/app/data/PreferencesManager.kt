@@ -27,7 +27,7 @@ class PreferencesManager(context: Context) {
         prefs.edit().putString(KEY_LAST_ACCOUNT, account.trim()).apply()
     }
 
-    fun getUseCommaDecimal(): Boolean = prefs.getBoolean(KEY_COMMA_DECIMAL, true)
+    fun getUseCommaDecimal(): Boolean = prefs.getBoolean(KEY_COMMA_DECIMAL, false)
 
     fun setUseCommaDecimal(useComma: Boolean) {
         prefs.edit().putBoolean(KEY_COMMA_DECIMAL, useComma).apply()

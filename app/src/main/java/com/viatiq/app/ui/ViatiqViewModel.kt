@@ -44,6 +44,7 @@ data class EditorState(
     val requestManuallyEdited: Boolean = false,
     val amountInput: String = "",
     val amountAutoDetected: Boolean = false,
+    val detectedAmountRaw: String? = null,
     val note: String = "",
     val isScanningOcr: Boolean = false,
     val ocrStatusMessage: String = "",
@@ -418,6 +419,9 @@ class ViatiqViewModel(application: Application) : AndroidViewModel(application) 
                         requestCode = updatedRequest,
                         amountInput = newAmountText,
                         amountAutoDetected = result.detectedAmount != null && state.editor.amountInput.isBlank(),
+                        detectedAmountRaw = if (result.detectedAmount != null && state.editor.amountInput.isBlank()) {
+                            result.detectedAmountRaw
+                        } else state.editor.detectedAmountRaw,
                         note = if (state.editor.note.isBlank() && !result.merchantHint.isNullOrBlank()) {
                             result.merchantHint
                         } else state.editor.note,

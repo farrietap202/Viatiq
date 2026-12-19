@@ -82,13 +82,29 @@ object DateFormats {
         return "${ViatiqConstants.ABBOTT_REQUEST_PREFIX}${dd}${mmm}${yy}${ViatiqConstants.ABBOTT_REQUEST_SUFFIX}"
     }
 
+    /** Formats cleanly for editable text fields without ambiguous thousands separators */
     fun formatAmount(amount: Double, useCommaDecimal: Boolean = true): String {
         val raw = String.format(Locale.US, "%.2f", amount)
         return if (useCommaDecimal) raw.replace('.', ',') else raw
     }
 
+    /** Formats clearly with thousands + decimal separators for visual reading (e.g. 1,869.76 or 1.869,76) */
+    fun formatAmountReadable(amount: Double, useCommaDecimal: Boolean = false): String {
+        val symbols = java.text.DecimalFormatSymbols(Locale.US).apply {
+            if (useCommaDecimal) {
+                decimalSeparator = ','
+                groupingSeparator = '.'
+            } else {
+                decimalSeparator = '.'
+                groupingSeparator = ','
+            }
+        }
+        val df = java.text.DecimalFormat("#,##0.00", symbols)
+        return df.format(amount)
+    }
+
     fun formatAmountWithSymbol(amount: Double, symbol: String, useCommaDecimal: Boolean = true): String {
-        val formatted = formatAmount(amount, useCommaDecimal)
+        val formatted = formatAmountReadable(amount, useCommaDecimal)
         return if (symbol.isBlank()) formatted else "$symbol$formatted"
     }
 }
@@ -111,6 +127,7 @@ data class OcrResult(
     val rawText: String,
     val detectedDate: LocalDate?,
     val detectedAmount: Double?,
+    val detectedAmountRaw: String? = null,
     val merchantHint: String?,
     val dateConfidenceNote: String
 )

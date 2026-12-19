@@ -89,6 +89,7 @@ import java.time.ZoneOffset
 fun InvoiceEditorScreen(
     editor: EditorState,
     currencySymbol: String,
+    useCommaDecimal: Boolean,
     onBack: () -> Unit,
     onRetakeCamera: () -> Unit,
     onPickGallery: () -> Unit,
@@ -452,7 +453,7 @@ fun InvoiceEditorScreen(
                         OutlinedTextField(
                             value = editor.amountInput,
                             onValueChange = onAmountChange,
-                            placeholder = { Text("Ej. 2112,83") },
+                            placeholder = { Text("Ej. 1,869.76 o 1.869,76") },
                             prefix = if (currencySymbol.isNotBlank()) {
                                 { Text("$currencySymbol ", fontWeight = FontWeight.Bold) }
                             } else null,
@@ -461,6 +462,33 @@ fun InvoiceEditorScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp)
                         )
+                        val liveParsed = remember(editor.amountInput) {
+                            com.viatiq.app.ocr.InvoiceParser.parseFlexibleAmount(editor.amountInput)
+                        }
+                        if (liveParsed != null && liveParsed > 0.0) {
+                            val readable = DateFormats.formatAmountWithSymbol(
+                                liveParsed,
+                                currencySymbol,
+                                useCommaDecimal = useCommaDecimal
+                            )
+                            Text(
+                                text = buildString {
+                                    if (!editor.detectedAmountRaw.isNullOrBlank() && editor.amountAutoDetected) {
+                                        append("OCR leyó \"${editor.detectedAmountRaw}\"  •  ")
+                                    }
+                                    append("Se guardará: $readable")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else if (editor.amountInput.isNotBlank()) {
+                            Text(
+                                text = "Formato no reconocido. Ejemplo válido: 1,869.76 o 1869,76",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
 

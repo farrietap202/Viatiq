@@ -393,11 +393,11 @@ private fun SummaryExcelTable(
             ExcelCell("", wCuenta, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
             ExcelCell("", wRequest, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
             ExcelCell("Totales", wFecha, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
-            ExcelCell(DateFormats.formatAmount(report.totalDesayuno, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
-            ExcelCell(DateFormats.formatAmount(report.totalAlmuerzo, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
-            ExcelCell(DateFormats.formatAmount(report.totalCena, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
-            ExcelCell(DateFormats.formatAmount(report.totalParqueo, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
-            ExcelCell(DateFormats.formatAmount(report.totalEstadia, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
+            ExcelCell(DateFormats.formatAmountReadable(report.totalDesayuno, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
+            ExcelCell(DateFormats.formatAmountReadable(report.totalAlmuerzo, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
+            ExcelCell(DateFormats.formatAmountReadable(report.totalCena, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
+            ExcelCell(DateFormats.formatAmountReadable(report.totalParqueo, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
+            ExcelCell(DateFormats.formatAmountReadable(report.totalEstadia, useCommaDecimal), wCat, gridLineColor, MaterialTheme.colorScheme.onSecondaryContainer, FontWeight.Bold, TextAlign.End)
         }
 
         // Total a pagar Row (merged visual across A..C just like the photo!)
@@ -412,7 +412,7 @@ private fun SummaryExcelTable(
                 background = Color(0xFF0D6B68)
             )
             ExcelCell(
-                text = DateFormats.formatAmount(report.grandTotal, useCommaDecimal),
+                text = DateFormats.formatAmountReadable(report.grandTotal, useCommaDecimal),
                 width = wCat,
                 borderColor = gridLineColor,
                 textColor = Color.White,
@@ -460,7 +460,7 @@ private fun DetailExcelTable(
                 ExcelCell(rec.account, wCuenta, gridLineColor, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.Start)
                 ExcelCell(rec.requestCode, wRequest, gridLineColor, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.Start)
                 ExcelCell(rec.category.label, wCat, gridLineColor, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.Start)
-                ExcelCell(DateFormats.formatAmount(rec.amount, useCommaDecimal), wMonto, gridLineColor, MaterialTheme.colorScheme.onSurface, FontWeight.SemiBold, TextAlign.End)
+                ExcelCell(DateFormats.formatAmountReadable(rec.amount, useCommaDecimal), wMonto, gridLineColor, MaterialTheme.colorScheme.onSurface, FontWeight.SemiBold, TextAlign.End)
                 ExcelCell(rec.note, wNota, gridLineColor, MaterialTheme.colorScheme.onSurfaceVariant, FontWeight.Normal, TextAlign.Start)
             }
         }
@@ -476,7 +476,7 @@ private fun DetailExcelTable(
                 background = Color(0xFF0D6B68)
             )
             ExcelCell(
-                text = DateFormats.formatAmount(report.grandTotal, useCommaDecimal),
+                text = DateFormats.formatAmountReadable(report.grandTotal, useCommaDecimal),
                 width = wMonto,
                 borderColor = gridLineColor,
                 textColor = Color.White,
@@ -525,4 +525,4 @@ private fun ExcelCell(
 }
 
 private fun formatOptional(amount: Double, useCommaDecimal: Boolean): String =
-    if (amount == 0.0) "" else DateFormats.formatAmount(amount, useCommaDecimal)
+    if (amount == 0.0) "" else DateFormats.formatAmountReadable(amount, useCommaDecimal)
